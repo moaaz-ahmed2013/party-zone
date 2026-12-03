@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>ZoneParty</title>
+  <style>
+    :root {
+      --bg: #0d1117;
+      --card: #161b22;
+      --border: #30363d;
+      --accent: #58a6ff;
+      --green: #2ea043;
+      --red: #da3633;
+      --gold: #d29922;
+      --text: #f0f6fc;
+      --muted: #8b949e;
+    }
+    * { box-sizing: border-box; user-select: none; -webkit-tap-highlight-color: transparent; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; background: var(--bg); color: var(--text); min-height: 100vh; display: flex; flex-direction: column; }
+    header { padding: 14px 16px; background: var(--card); border-bottom: 1px solid var(--border); display: flex; justify-content: space-between; align-items: center; }
+    header h1 { margin: 0; font-size: 20px; color: var(--accent); }
+    .badge { background: #21262d; border: 1px solid var(--border); padding: 4px 10px; border-radius: 999px; font-size: 12px; color: var(--muted); }
+    .container { padding: 16px; flex: 1; display: flex; flex-direction: column; gap: 12px; max-width: 600px; width: 100%; margin: 0 auto; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 14px; }
+    .btn { background: var(--accent); color: #000; border: none; border-radius: 10px; padding: 12px 16px; font-weight: 700; font-size: 15px; cursor: pointer; width: 100%; transition: 0.15s; }
+    .btn:active { transform: scale(0.98); }
+    .btn-green { background: var(--green); color: #fff; }
+    .btn-red { background: var(--red); color: #fff; }
+    .btn-gold { background: var(--gold); color: #000; }
+    .btn-dark { background: #21262d; color: var(--text); border: 1px solid var(--border); }
+    .row { display: flex; gap: 8px; }
+    input { width: 100%; padding: 11px; border-radius: 10px; border: 1px solid var(--border); background: #0d1117; color: var(--text); font-size: 15px; text-align: center; }
+    .grid-games { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .game-tile { background: #1c2128; border: 1px solid var(--border); border-radius: 14px; padding: 14px; text-align: center; cursor: pointer; }
+    .game-tile:active { border-color: var(--accent); }
+    .game-icon { font-size: 32px; margin-bottom: 6px; }
+    .game-title { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+    .game-desc { font-size: 12px; color: var(--muted); }
+    .hidden { display: none !important; }
+    /* Split Screen for 2 Players on 1 Phone */
+    .split-wrap { display: flex; flex-direction: column; height: calc(100vh - 90px); gap: 8px; }
+    .split-half { flex: 1; border-radius: 14px; border: 2px solid var(--border); display: flex; flex-direction: column; align-items: center; justify-content: center; padding: 12px; text-align: center; }
+    .rotate-180 { transform: rotate(180deg); }
+    canvas { background: #fff; border-radius: 12px; touch-action: none; width: 100%; max-width: 340px; height: 240px; }
+    .maze-grid { display: grid; gap: 2px; background: #000; padding: 4px; border-radius: 10px; margin: 0 auto; width: 290px; height: 290px; }
+    .maze-cell { border-radius: 4px; display: flex; align-items: center; justify-content: center; font-size: 16px; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎮 ZoneParty</h1>
+    <span id="netStatus" class="badge">وضع: 2 على نفس الموبايل</span>
+  </header>
+
+  <div class="container">
+    <!-- LOBBY / CONNECTION -->
+    <div id="lobbyView">
+      <div class="card" style="margin-bottom:12px;">
+        <div style="font-weight:700; margin-bottom:8px;">📡 اختيار طريقة اللعب</div>
+        <div class="row" style="margin-bottom:8px;">
+          <button class="btn btn-dark" onclick="setMode('LOCAL')">📱 2 على موبايل واحد</button>
+          <button class="btn btn-green" onclick="hostHotspot()">📶 إنشاء غرفة هوت سبوت</button>
+        </div>
+        <div class="row">
+          <input id="hostIpInput" placeholder="IP الهوست (مثال 192.168.43.1)" />
+          <button class="btn" style="width:auto; white-space:nowrap;" onclick="joinHotspot()">دخول</button>
+        </div>
+        <div id="hostInfo" style="margin-top:8px; font-size:13px; color:var(--gold); text-align:center;"></div>
+      </div>
+
+      <div style="font-weight:700; margin-bottom:8px;">🕹️ اختر اللعبة (4 ألعاب في 1):</div>
+      <div class="grid-games">
+        <div class="game-tile" onclick="launchGame('REACTION')">
+          <div class="game-icon">⚡</div>
+          <div class="game-title">تحدي السرعة</div>
+          <div class="game-desc">أسرع ضغطة لحظة ظهور اللون الأخضر</div>
+        </div>
+        <div class="game-tile" onclick="launchGame('DRAW')">
+          <div class="game-icon">🎨</div>
+          <div class="game-title">ارسم وخمّن</div>
+          <div class="game-desc">ارسم الكلمة وخلّي صحابك يخمنوها</div>
+        </div>
+        <div class="game-tile" onclick="launchGame('MAZE')">
+          <div class="game-icon">🔦</div>
+          <div class="game-title">المتاهة التعاونية</div>
+          <div class="game-desc">واحد بالكشاف والتاني بالمفتاح</div>
+        </div>
+        <div class="game-tile" onclick="launchGame('TRIVIA')">
+          <div class="game-icon">🎬</div>
+          <div class="game-title">أفلام ومعلومات</div>
+          <div class="game-desc">أسئلة سرعة في الأفلام والمعلومات العامة</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- GAME CONTAINER -->
+    <div id="gameView" class="hidden">
+      <div class="row" style="margin-bottom:10px; align-items:center;">
+        <button class="btn btn-dark" style="width:auto; padding:8px 14px;" onclick="backToLobby()">🔙 القائمة</button>
+        <div id="scoreBoard" style="flex:1; text-align:center; font-weight:700; color:var(--gold);">النتيجة: 0 - 0</div>
+      </div>
+      <div id="gameStage"></div>
+    </div>
+  </div>
+
+  <script src="engine.js"></script>
+  <script>
+    let playMode = 'LOCAL'; // 'LOCAL' | 'HOST' | 'CLIENT'
+    let ws = null;
+    let scores = { p1: 0, p2: 0 };
+    let currentGame = null;
+
+    function setMode(m) {
+      playMode = m;
+      document.getElementById('netStatus').innerText = m === 'LOCAL' ? 'وضع: 2 على نفس الموبايل' : 'وضع: هوت سبوت (' + m + ')';
+      document.getElementById('hostInfo').innerText = '';
+    }
+
+    function hostHotspot() {
+      let addr = '192.168.43.1:8765';
+      if (window.AndroidBridge && window.AndroidBridge.startHostServer) {
+        addr = window.AndroidBridge.startHostServer();
+      }
+      const ipOnly = addr.split(':')[0];
+      document.getElementById('hostInfo').innerText = '✅ الغرفة جاهزة! خلي صحابك يتصلوا بالهوت سبوت ويكتبوا: ' + ipOnly;
+      connectWS(ipOnly, 'HOST');
+    }
+
+    function joinHotspot() {
+      const ip = document.getElementById('hostIpInput').value.trim() || '192.168.43.1';
+      connectWS(ip, 'CLIENT');
+    }
+
+    function connectWS(ip, role) {
+      try {
+        if (ws) ws.close();
+        ws = new WebSocket('ws://' + ip + ':8765');
+        ws.onopen = () => {
+          setMode(role);
+          document.getElementById('hostInfo').innerText = '🟢 متصل بالغرفة بنجاح (' + ip + ')';
+        };
+        ws.onmessage = (e) => {
+          const msg = JSON.parse(e.data);
+          handleNetMessage(msg);
+        };
+        ws.onerror = () => {
+          document.getElementById('hostInfo').innerText = '⚠️ تعذر الاتصال، تأكد إنكم على نفس الهوت سبوت.';
+        };
+      } catch (err) {
+        alert('خطأ في الاتصال بالشبكة المحلية');
+      }
+    }
+
+    function sendNet(payload) {
+      if (ws && ws.readyState === 1) {
+        ws.send(JSON.stringify(payload));
+      }
+    }
+
+    function handleNetMessage(msg) {
+      if (msg.type === 'LAUNCH' && playMode === 'CLIENT') {
+        startGameLocal(msg.game);
+      } else if (msg.type === 'REACTION_GO') {
+        triggerReactionGreen();
+      } else if (msg.type === 'REACTION_WIN') {
+        finishReaction(msg.winner);
+      } else if (msg.type === 'DRAW_POINT') {
+        drawOnCanvas(msg.x, msg.y, msg.move);
+      } else if (msg.type === 'DRAW_CLEAR') {
+        clearCanvas(false);
+      } else if (msg.type === 'MAZE_STATE') {
+        mazeState = msg.state;
+        renderMaze();
+      } else if (msg.type === 'TRIVIA_Q') {
+        renderTriviaQuestion(msg.idx);
+      }
+    }
+
+    function updateScoreUI() {
+      document.getElementById('scoreBoard').innerText = `اللاعب 1: ${scores.p1}  |  اللاعب 2: ${scores.p2}`;
+    }
+
+    function launchGame(game) {
+      if (playMode === 'HOST') sendNet({ type: 'LAUNCH', game });
+      startGameLocal(game);
+    }
+
+    function backToLobby() {
+      currentGame = null;
+      document.getElementById('gameView').classList.add('hidden');
+      document.getElementById('lobbyView').classList.remove('hidden');
+    }
+
+    function startGameLocal(game) {
+      currentGame = game;
+      document.getElementById('lobbyView').classList.add('hidden');
+      document.getElementById('gameView').classList.remove('hidden');
+      updateScoreUI();
+      if (game === 'REACTION') initReaction();
+      if (game === 'DRAW') initDraw();
+      if (game === 'MAZE') initMaze();
+      if (game === 'TRIVIA') initTrivia();
+    }
+
+    // 1. REACTION DUEL
+    let reactionReady = false;
+    let reactionTimer = null;
+    function initReaction() {
+      reactionReady = false;
+      clearTimeout(reactionTimer);
+      const stage = document.getElementById('gameStage');
+      if (playMode === 'LOCAL') {
+        stage.innerHTML = `
+          <div class="split-wrap">
+            <div id="rTop" class="split-half rotate-180" style="background:#8b1e1e;" onclick="hitReaction('p2')">
+              <h2>اللاعب 2</h2><p>استعد... اضغط أول ما تبقى خضراء!</p>
+            </div>
+            <div id="rBot" class="split-half" style="background:#8b1e1e;" onclick="hitReaction('p1')">
+              <h2>اللاعب 1</h2><p>استعد... اضغط أول ما تبقى خضراء!</p>
+            </div>
+          </div>`;
+      } else {
+        const me = playMode === 'HOST' ? 'p1' : 'p2';
+        stage.innerHTML = `
+          <div id="rSingle" class="card" style="height:65vh; display:flex; flex-direction:column; align-items:center; justify-content:center; background:#8b1e1e; text-align:center;" onclick="hitReaction('${me}')">
+            <h1>استعد...</h1><p>اضغط فوراً لما الشاشة تقلب أخضر!</p>
+          </div>`;
+      }
+      if (playMode !== 'CLIENT') {
+        const delay = 2000 + Math.random() * 3000;
+        reactionTimer = setTimeout(() => {
+          if (playMode === 'HOST') sendNet({ type: 'REACTION_GO' });
+          triggerReactionGreen();
+        }, delay);
+      }
+    }
+
+    function triggerReactionGreen() {
+      reactionReady = true;
+      ['rTop', 'rBot', 'rSingle'].forEach(id => {
+        const el = document.getElementById(id);
+        if (el) { el.style.background = '#2ea043'; el.innerHTML = '<h1>⚡ اضغط الآن!</h1>'; }
+      });
+    }
+
+    function hitReaction(player) {
+      if (!reactionReady) {
+        clearTimeout(reactionTimer);
+        const other = player === 'p1' ? 'p2' : 'p1';
+        finishReaction(other, true);
+        return;
+      }
+      if (playMode !== 'LOCAL') sendNet({ type: 'REACTION_WIN', winner: player });
+      finishReaction(player, false);
+    }
+
+    function finishReaction(winner, early = false) {
+      reactionReady = false;
+      scores[winner]++;
+      updateScoreUI();
+      const label = winner === 'p1' ? 'اللاعب 1' : 'اللاعب 2';
+      document.getElementById('gameStage').innerHTML = `
+        <div class="card" style="text-align:center; padding:30px 16px;">
+          <h2>🏆 فاز ${label}!</h2>
+          <p style="color:var(--muted);">${early ? 'الخصم ضغط بدري قبل الإشارة!' : 'رد فعل أسطوري!'}</p>
+          <button class="btn btn-green" onclick="initReaction()">جولة جديدة</button>
+        </div>`;
+    }
+
+    // 2. PASS & DRAW
+    let ctx = null, drawing = false, currentWord = '';
+    function initDraw() {
+      currentWord = DRAW_WORDS[Math.floor(Math.random() * DRAW_WORDS.length)];
+      const isDrawer = playMode !== 'CLIENT';
+      document.getElementById('gameStage').innerHTML = `
+        <div class="card" style="text-align:center;">
+          <div id="wordBanner" style="font-size:18px; font-weight:700; color:var(--gold); margin-bottom:8px;">
+            ${isDrawer ? '🎨 ارسم كلمة: ' + currentWord : '👀 خمّن الرسمة اللي بتظهر قدامك!'}
+          </div>
+          ${playMode === 'LOCAL' ? '<button class="btn btn-dark" style="margin-bottom:8px;" onclick="toggleWordSecret()">👁️ إظهار / إخفاء الكلمة للرسام</button>' : ''}
+          <canvas id="drawCanvas" width="340" height="240"></canvas>
+          <div class="row" style="margin-top:8px;">
+            <button class="btn btn-red" onclick="clearCanvas(true)">مسح</button>
+            <button class="btn btn-green" onclick="guessCorrect()">✅ تم التخمين صح (+1)</button>
+          </div>
+        </div>`;
+      const canvas = document.getElementById('drawCanvas');
+      ctx = canvas.getContext('2d');
+      ctx.lineWidth = 4;
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = '#0d1117';
+
+      const getPos = (e) => {
+        const r = canvas.getBoundingClientRect();
+        const t = e.touches ? e.touches[0] : e;
+        return { x: (t.clientX - r.left) * (canvas.width / r.width), y: (t.clientY - r.top) * (canvas.height / r.height) };
+      };
+      const start = (e) => { drawing = true; const p = getPos(e); drawOnCanvas(p.x, p.y, false); sendNet({ type: 'DRAW_POINT', x: p.x, y: p.y, move: false }); };
+      const move = (e) => { if (!drawing) return; e.preventDefault(); const p = getPos(e); drawOnCanvas(p.x, p.y, true); sendNet({ type: 'DRAW_POINT', x: p.x, y: p.y, move: true }); };
+      const end = () => { drawing = false; };
+
+      canvas.addEventListener('mousedown', start); canvas.addEventListener('mousemove', move); window.addEventListener('mouseup', end);
+      canvas.addEventListener('touchstart', start); canvas.addEventListener('touchmove', move); canvas.addEventListener('touchend', end);
+    }
+
+    function toggleWordSecret() {
+      const b = document.getElementById('wordBanner');
+      b.innerText = b.innerText.includes('***') ? '🎨 ارسم كلمة: ' + currentWord : '🔒 الكلمة مخفية (دور التخمين)';
+    }
+
+    function drawOnCanvas(x, y, isMove) {
+      if (!ctx) return;
+      if (!isMove) { ctx.beginPath(); ctx.moveTo(x, y); }
+      else { ctx.lineTo(x, y); ctx.stroke(); }
+    }
+
+    function clearCanvas(sync) {
+      if (ctx) ctx.clearRect(0, 0, 340, 240);
+      if (sync) sendNet({ type: 'DRAW_CLEAR' });
+    }
+
+    function guessCorrect() {
+      scores.p2++;
+      updateScoreUI();
+      initDraw();
+    }
+
+    // 3. 2D CO-OP MAZE
+    let mazeState = null;
+    function initMaze() {
+      mazeState = { grid: generateMaze(9), p1: { r: 1, c: 1 }, p2: { r: 1, c: 2 }, hasKey: false };
+      renderMaze();
+    }
+
+    function moveMaze(who, dr, dc) {
+      const p = mazeState[who];
+      const nr = p.r + dr, nc = p.c + dc;
+      const cell = mazeState.grid[nr]?.[nc];
+      if (cell === undefined || cell === 1) return;
+      p.r = nr; p.c = nc;
+      if (cell === 2) { mazeState.hasKey = true; mazeState.grid[nr][nc] = 0; }
+      if (cell === 3 && mazeState.hasKey) {
+        scores.p1++; scores.p2++; updateScoreUI();
+        alert('🎉 هربتم من المتاهة سوا!');
+        initMaze();
+        return;
+      }
+      sendNet({ type: 'MAZE_STATE', state: mazeState });
+      renderMaze();
+    }
+
+    function renderMaze() {
+      const size = mazeState.grid.length;
+      const me = playMode === 'CLIENT' ? 'p2' : 'p1';
+      let cellsHtml = '';
+      for (let r = 0; r < size; r++) {
+        for (let c = 0; c < size; c++) {
+          const distP1 = Math.abs(r - mazeState.p1.r) + Math.abs(c - mazeState.p1.c);
+          const visible = playMode === 'LOCAL' || (me === 'p1' && distP1 <= 2) || (me === 'p2' && Math.abs(r - mazeState.p2.r) + Math.abs(c - mazeState.p2.c) <= 1);
+          let bg = '#161b22', icon = '';
+          if (!visible) { bg = '#05070a'; }
+          else if (mazeState.grid[r][c] === 1) { bg = '#30363d'; }
+          else if (mazeState.grid[r][c] === 2) { icon = '🗝️'; }
+          else if (mazeState.grid[r][c] === 3) { icon = mazeState.hasKey ? '🚪' : '🔒'; }
+          if (r === mazeState.p1.r && c === mazeState.p1.c) icon = '🔦';
+          if (r === mazeState.p2.r && c === mazeState.p2.c) icon = '🏃';
+          cellsHtml += `<div class="maze-cell" style="background:${bg};">${icon}</div>`;
+        }
+      }
+      document.getElementById('gameStage').innerHTML = `
+        <div class="card" style="text-align:center;">
+          <div style="font-size:13px; color:var(--gold); margin-bottom:6px;">
+            ${mazeState.hasKey ? '✅ معاكم المفتاح! روحوا للباب 🚪' : '🔦 اللاعب 1 معاه الكشاف | 🏃 اللاعب 2 يجيب المفتاح 🗝️'}
+          </div>
+          <div class="maze-grid" style="grid-template-columns:repeat(${size},1fr);">${cellsHtml}</div>
+          <div class="row" style="margin-top:10px;">
+            <div style="flex:1;">
+              <div style="font-size:12px; margin-bottom:4px;">تحكم 🔦 (P1)</div>
+              <button class="btn btn-dark" onclick="moveMaze('p1',-1,0)">⬆️</button>
+              <div class="row" style="margin-top:4px;">
+                <button class="btn btn-dark" onclick="moveMaze('p1',0,1)">➡️</button>
+                <button class="btn btn-dark" onclick="moveMaze('p1',1,0)">⬇️</button>
+                <button class="btn btn-dark" onclick="moveMaze('p1',0,-1)">⬅️</button>
+              </div>
+            </div>
+            <div style="flex:1;">
+              <div style="font-size:12px; margin-bottom:4px;">تحكم 🏃 (P2)</div>
+              <button class="btn btn-dark" onclick="moveMaze('p2',-1,0)">⬆️</button>
+              <div class="row" style="margin-top:4px;">
+                <button class="btn btn-dark" onclick="moveMaze('p2',0,1)">➡️</button>
+                <button class="btn btn-dark" onclick="moveMaze('p2',1,0)">⬇️</button>
+                <button class="btn btn-dark" onclick="moveMaze('p2',0,-1)">⬅️</button>
+              </div>
+            </div>
+          </div>
+        </div>`;
+    }
+
+    // 4. TRIVIA & MOVIES
+    let qIndex = 0;
+    function initTrivia() {
+      qIndex = Math.floor(Math.random() * TRIVIA_BANK.length);
+      if (playMode === 'HOST') sendNet({ type: 'TRIVIA_Q', idx: qIndex });
+      renderTriviaQuestion(qIndex);
+    }
+
+    function renderTriviaQuestion(idx) {
+      const item = TRIVIA_BANK[idx % TRIVIA_BANK.length];
+      const optsHtml = item.opts.map((opt, i) =>
+        `<button class="btn btn-dark" style="margin-bottom:8px; text-align:right;" onclick="answerTrivia(${i}, ${item.ans})">${opt}</button>`
+      ).join('');
+      document.getElementById('gameStage').innerHTML = `
+        <div class="card">
+          <span class="badge" style="color:var(--gold);">${item.cat}</span>
+          <h3 style="margin:10px 0 14px;">${item.q}</h3>
+          ${optsHtml}
+        </div>`;
+    }
+
+    function answerTrivia(chosen, correct) {
+      const who = playMode === 'CLIENT' ? 'p2' : 'p1';
+      if (chosen === correct) {
+        scores[who]++;
+        updateScoreUI();
+        alert('✅ إجابة صحيحة!');
+      } else {
+        alert('❌ إجابة خاطئة!');
+      }
+      initTrivia();
+    }
+  </script>
+</body>
+</html>
